@@ -105,3 +105,46 @@ jobs:
           persist-credentials: false
       - name: Build the image
         run: docker build -t agentic-ai-workflow:ci .
+
+  # Capstone: when any job above fails, open a GitHub issue that @mentions the
+  # person to notify. GitHub then emails them, as it does for any mention.
+  #
+  # Who gets notified: the repository variable NOTIFY_USER (Settings > Secrets
+  # and variables > Actions > Variables), or the repository's owner if it isn't
+  # set. Issues must be turned on in Settings > General > Features.
+  notify:
+    name: Notify on failure
+    needs: [lint, test, docker]
+    # failure() is true when any job in needs failed. A cancelled run is not a
+    # failure, so a newer push that cancels this run doesn't open an issue.
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue that mentions the person to notify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTIFY_USER: ${{ vars.NOTIFY_USER || github.repository_owner }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          DOCKER_RESULT: ${{ needs.docker.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          gh issue create \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "CI failed on $BRANCH (run $GITHUB_RUN_NUMBER)" \
+            --body "@$NOTIFY_USER a CI job failed.
+
+          | Job | Result |
+          | --- | --- |
+          | Lint | $LINT_RESULT |
+          | Python 3.13 | $TEST_RESULT |
+          | Docker build | $DOCKER_RESULT |
+
+          - Branch: $BRANCH
+          - Commit: $GITHUB_SHA
+          - Triggered by: $GITHUB_ACTOR
+          - Run: $RUN_URL"

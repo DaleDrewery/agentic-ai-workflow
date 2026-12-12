@@ -40,6 +40,11 @@ jobs:
   ci:
     name: CI
     uses: ./.github/workflows/ci.yml
+    # ci.yml's notify job opens an issue when a job fails. A called workflow
+    # can't have more permissions than its caller gives it.
+    permissions:
+      contents: read
+      issues: write
     secrets:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
